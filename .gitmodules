@@ -1,0 +1,3 @@
+[submodule "ext/mfmx"]
+	path = ext/mfmx
+	url = https://gitlab.com/gotcha-z80/mfmx.git
