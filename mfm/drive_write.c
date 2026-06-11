@@ -107,7 +107,14 @@ void drive_write_disk(DRIVE_PARAMS *drive_params)
 
       pru_write_mem(MEM_DDR, data, cyl_size, 0);
       for (head = 0; head < drive_params->num_head; head++) {
-         drive_set_head(head); 
+         drive_set_head(head);
+         // CMD_WRITE_TRACK doesn't check seek complete. Some drives, such as
+         // the DMA Micro-Magnum 5/5, reposition after a head change and must
+         // not be written until it is true again (OEM manual 4.5.2.1).
+         if (pru_exec_cmd(CMD_CHECK_READY, 0)) {
+            drive_print_drive_status(MSG_FATAL, drive_get_drive_status());
+            exit(1);
+         }
          pru_write_word(MEM_PRU1_DATA, PRU1_CUR_HEAD, head);
          if (pru_exec_cmd(CMD_WRITE_TRACK, 0)) {
             drive_print_drive_status(MSG_FATAL, drive_get_drive_status());

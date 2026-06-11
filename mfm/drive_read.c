@@ -266,35 +266,40 @@ void drive_read_disk(DRIVE_PARAMS *drive_params, void *deltas, int max_deltas)
 //    and head selected
 // deltas: Memory array containing the raw MFM delta time transition data
 // max_deltas: Size of deltas array
-// return_write_fault: Non zero if function should return if write fault error present
-//   otherwise write fault is fatal error.
+// return_write_fault: Allow an asserted write fault to end a head probe.
 //
-// return non zero if write fault present and return_write_fault true.
+// Returns 0 after starting a read or 1 for a write fault during a head probe.
 int drive_read_track(DRIVE_PARAMS *drive_params, int cyl, int head, 
       void *deltas, int max_deltas, int return_write_fault) {
    int physical_head = map_logical_to_physical_head(drive_params, head);
 
-   if (cyl != drive_current_cyl()) {
-      drive_step(drive_params->step_speed, cyl - drive_current_cyl(), 
-         DRIVE_STEP_UPDATE_CYL, DRIVE_STEP_FATAL_ERR);
-   }
-
-      // Analyze can change so set it every time
+   // Analyze can change so set it every time
    pru_write_word(MEM_PRU0_DATA, PRU0_START_TIME_CLOCKS,
       drive_params->start_time_ns / CLOCKS_TO_NS);
 
    drive_set_head(physical_head);
+   // Some drives, such as the DMA Micro-Magnum 5/5, can reposition after head
+   // select and drop seek complete until the selected head is back on track.
+   if (pru_exec_cmd(CMD_CHECK_READY, 0) != 0) {
+      goto command_failed;
+   }
+
+   if (cyl != drive_current_cyl()) {
+      drive_step(drive_params->step_speed, cyl - drive_current_cyl(),
+         DRIVE_STEP_UPDATE_CYL, DRIVE_STEP_FATAL_ERR);
+   }
 
    if (pru_exec_cmd(CMD_READ_TRACK, 0) != 0) {
-      drive_print_drive_status(MSG_FATAL, drive_get_drive_status());
-      if (drive_has_write_fault() && return_write_fault) {
-         return 1;
-      } else {
-         exit(1);
-      }
-   } else {
-      // OK to start reading deltas
-      deltas_start_read(cyl, head);
+      goto command_failed;
    }
+   deltas_start_read(cyl, head);
    return 0;
+
+command_failed:
+   // Selecting a nonexistent head can assert write fault and drop ready.
+   if (return_write_fault && drive_has_write_fault()) {
+      return 1;
+   }
+   drive_print_drive_status(MSG_FATAL, drive_get_drive_status());
+   exit(1);
 }

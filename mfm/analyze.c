@@ -656,6 +656,11 @@ static void analyze_sectors(DRIVE_PARAMS *drive_params, int cyl, void *deltas,
        do {
           if (drive_read_track(drive_params, cyl, head, deltas, max_deltas, 1)) {
              msg(MSG_FORMAT, "Got write fault on head %d, stopping search\n",head);
+             if (err_count == 0) {
+                // Discard the previous head's results on a failed first read.
+                mfm_init_sector_status_list(sector_status_list,
+                   drive_params->num_sectors);
+             }
              head_mismatch = 1;
              status = 0;
              break;

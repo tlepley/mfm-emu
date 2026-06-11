@@ -182,6 +182,7 @@ void drive_set_head(int head)
    };
    static int first_time = 1;
    static int fd[4];
+   static int last_head = -1;
    int i;
    int board_revision;
 
@@ -211,6 +212,15 @@ void drive_set_head(int head)
       }
    }
    usleep(10); // Allow lines to settle
+   // The DMA Micro-Magnum 5/5 repositions the heads after a head change. Its
+   // OEM manual allows up to 200 us for seek complete to go false (4.5.2.1),
+   // and steps sent more than 200 us after the change are ignored until it is
+   // true again (4.5.1.4.2). Wait well past that so a following
+   // CMD_CHECK_READY can't see the old seek complete and let a step be lost.
+   if (head != last_head) {
+      usleep(1000);
+      last_head = head;
+   }
 }
 
 // Returns non zero if track 0 signal is active (zero)
@@ -319,6 +329,18 @@ int drive_current_cyl() {
    return current_cyl;
 }
 
+static int map_logical_to_physical_head(DRIVE_PARAMS *drive_params, int head) {
+   if (!drive_params->head_map_specified) {
+      return head;
+   }
+   for (int i = 0; i < MAX_HEAD; i++) {
+      if (drive_params->head_map[i] == head) {
+         return i;
+      }
+   }
+   return head;
+}
+
 // Select drive, check if drive is ready and then return to track zero if needed
 //
 // drive_params: Drive parameters
@@ -327,9 +349,10 @@ void drive_setup(DRIVE_PARAMS *drive_params)
    // Turn off recovery mode
    drive_enable_recovery(0);
 
-   // Make sure head lines valid. NEC D5124 generates write fault if invalid 
-   // head selected. 
-   drive_set_head(0); 
+   // Make sure head lines valid. NEC D5124 generates write fault if invalid
+   // head selected. With head_map, select the first logical head's physical
+   // head before checking ready or seeking track 0.
+   drive_set_head(map_logical_to_physical_head(drive_params, 0));
 
    drive_select(drive_params->drive);
 
@@ -480,4 +503,3 @@ void drive_enable_recovery(int enable)
    }
    usleep(100); // Allow lines to settle
 }
-
