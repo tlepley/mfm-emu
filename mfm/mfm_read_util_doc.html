@@ -75,7 +75,9 @@ listed physical heads from a transition or emulation file and treat
 them as the specified logical heads. Header head IDs matching a
 physical head in the map are also remapped before validation and
 writing the extracted data file. This is useful for media where one
-transition file contains multiple independently numbered head groups.</p>
+transition file contains multiple independently numbered head groups.
+Files captured with --head_map already contain the logical heads. Don't
+repeat the option when processing them with mfm_util.</p>
 <p style="margin-bottom: 0in">--header_crc  -g #h,#h,#h[,#h]</p>
 <p style="margin-left: 0.5in; margin-bottom: 0in">The CRC/ECC
 parameters for the sector header. Initial value, polynomial,

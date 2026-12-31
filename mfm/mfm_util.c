@@ -102,7 +102,8 @@ static int get_decode_head(DRIVE_PARAMS *drive_params, int head) {
    if (head < 0 || head >= MAX_HEAD) {
       return -1;
    }
-   if (drive_params->head_map_specified) {
+   if (drive_params->head_map_specified &&
+         !drive_params->head_map_headers_only) {
       int decode_head = drive_params->head_map[head];
 
       if (decode_head >= drive_params->num_head) {
@@ -145,7 +146,8 @@ static int read_selected_track(DRIVE_PARAMS *drive_params, int transition_file,
       static int msg_printed = 0;
 
       if (!msg_printed) {
-         if (drive_params->head_map_specified) {
+         if (drive_params->head_map_specified &&
+               !drive_params->head_map_headers_only) {
             msg(MSG_INFO, "Warning, data for heads not listed in --head_map ignored\n");
          } else {
             msg(MSG_INFO, "Warning, data has more heads than specified. Data for head >= %d ignored\n",
@@ -174,6 +176,7 @@ int main (int argc, char *argv[])
    int transition_file = 1;
    EMU_FILE_INFO emu_file_info;
    TRAN_FILE_INFO tran_file_info;
+   int stored_head_map;
 
    // Handle extracted data to emulator file conversion
    if (strcmp(basename(argv[0]),"ext2emu") == 0) {
@@ -236,9 +239,19 @@ int main (int argc, char *argv[])
       }
    }
 
+   // A head map stored in the file was already applied to the tracks when the
+   // file was written. Applying it again would skip them. One given on the
+   // command line refers to the heads in the file and replaces it.
+   stored_head_map = drive_params.head_map_specified;
+   drive_params.head_map_specified = 0;
+
    // Now parse the full command line. This allows overriding options that
    // were in the transition file header.
    parse_cmdline(argc, argv, &drive_params, "MrdiP", 0, 0, 0, 0);
+   if (stored_head_map && !drive_params.head_map_specified) {
+      drive_params.head_map_specified = 1;
+      drive_params.head_map_headers_only = 1;
+   }
    // Save final parameters
    drive_params.cmdline = parse_print_cmdline(&drive_params, 0, 0);
 
@@ -352,6 +365,12 @@ int main (int argc, char *argv[])
       mfm_end_track(&drive_params, last_cyl, last_head);
    }
    mfm_decode_done(&drive_params);
+   if (last_cyl == -1) {
+      msg(MSG_FATAL, "No tracks decoded, output is empty.%s\n",
+         drive_params.head_map_specified ?
+         " Check --head_map matches the heads in the input file" : "");
+      return 1;
+   }
    return 0;
 }
 

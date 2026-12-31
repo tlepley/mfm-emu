@@ -75,7 +75,8 @@ double drive_rpm() {
 }
 
 static int map_logical_to_physical_head(DRIVE_PARAMS *drive_params, int head) {
-   if (!drive_params->head_map_specified) {
+   if (!drive_params->head_map_specified ||
+         drive_params->head_map_headers_only) {
       return head;
    }
    for (int i = 0; i < MAX_HEAD; i++) {

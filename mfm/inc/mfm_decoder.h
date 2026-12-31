@@ -325,6 +325,9 @@ typedef struct {
    // heads. -1 means not mapped.
    int head_map[MAX_HEAD];
    int head_map_specified;
+   // Non zero if tracks in the input file are already stored by logical head.
+   // The map is then only used for the head IDs in the sector headers.
+   int head_map_headers_only;
    // Number of retries to do when an error is found reading the disk
    int retries;
    // Number of retries to do without seeking
