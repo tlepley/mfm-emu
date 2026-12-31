@@ -367,6 +367,8 @@ typedef struct {
    int analyze_head;
    // Cylinder to park the heads on before exit. 0 if no park
    int park_cyl;
+   // Number of passes of the seek test. 0 if no test
+   int seek_test;
    // Milliseconds to wait after a head change. 0 to use the default
    int head_settle_ms;
    // What options have been set. Used by command line parsing and validation
