@@ -39,6 +39,11 @@ select for reading. Drives are number 1 to 4.
 <p style="margin-bottom: 0in">--emulation_file -m filename</p>
 <p style="margin-left: 0.5in; margin-bottom: 0in">File to write to
 disk drive.</p>
+<p style="margin-bottom: 0in">--head_settle -T #</p>
+<p style="margin-left: 0.5in; margin-bottom: 0in">Time in milliseconds
+to wait after a head change before using seek complete. Default 1. The
+DMA Micro-Magnum 5/5 can take up to 16 ms to reposition, use
+--head_settle 20 when writing both the fixed disk and the cartridge.</p>
 <p style="margin-bottom: 0in">--heads_per_pass -k #</p>
 <p style="margin-left: 0.5in; margin-bottom: 0in">Write this number of
 heads on all the cylinders, then return to track 0 and write the next

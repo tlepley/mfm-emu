@@ -367,6 +367,8 @@ typedef struct {
    int analyze_head;
    // Cylinder to park the heads on before exit. 0 if no park
    int park_cyl;
+   // Milliseconds to wait after a head change. 0 to use the default
+   int head_settle_ms;
    // What options have been set. Used by command line parsing and validation
    uint32_t opt_mask;
    // Command line note parameter

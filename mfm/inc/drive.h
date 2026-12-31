@@ -10,6 +10,7 @@
 
 void drive_select(int drive);
 void drive_set_head(int head);
+void drive_set_head_settle(int ms);
 void drive_seek_track0(void);
 void drive_setup(DRIVE_PARAMS *drive_params);
 void drive_find(DRIVE_PARAMS *drive_params);

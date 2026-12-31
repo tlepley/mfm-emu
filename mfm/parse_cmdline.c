@@ -554,9 +554,10 @@ static struct option long_options[] = {
          {"park", 1, NULL, 'P'},
          {"header_heads", 1, NULL, 'o'},
          {"heads_per_pass", 1, NULL, 'p'},
+         {"head_settle", 1, NULL, 'T'},
          {NULL, 0, NULL, 0}
 };
-static char short_options[] = "s:h:c:g:d:f:j:l:ui:3H:r:a::q:b:t:e:m:vn:M:w:IxP:o:p:";
+static char short_options[] = "s:h:c:g:d:f:j:l:ui:3H:r:a::q:b:t:e:m:vn:M:w:IxP:o:p:T:";
 
 // Main routine for parsing command lines
 //
@@ -804,6 +805,18 @@ void parse_cmdline(int argc, char *argv[], DRIVE_PARAMS *drive_params,
                   exit(1);
                }
                drive_params->park_cyl = 0;
+            }
+            break;
+         case 'T':
+            drive_params->head_settle_ms = atoi(optarg);
+            // usleep is only specified for less than 1 second
+            if (drive_params->head_settle_ms <= 0 ||
+                  drive_params->head_settle_ms >= 1000) {
+               msg(MSG_FATAL, "Head settle time must be 1 to 999 ms\n");
+               if (!ignore_invalid_options) {
+                  exit(1);
+               }
+               drive_params->head_settle_ms = 0;
             }
             break;
          case 'x':

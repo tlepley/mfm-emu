@@ -153,6 +153,17 @@ void drive_select(int drive)
    usleep(10); // Allow lines to settle
 }
 
+// Time to wait after a head change before trusting seek complete
+static int head_settle_ms = 1;
+
+// Set the time to wait after a head change
+//
+// ms: Time in milliseconds
+void drive_set_head_settle(int ms)
+{
+   head_settle_ms = ms;
+}
+
 // Select the disk head. Head 0-15 supported. The MSB of head select
 // is reduced write current on older drives but since we aren't writing
 // we don't have to worry about it.
@@ -217,8 +228,11 @@ void drive_set_head(int head)
    // and steps sent more than 200 us after the change are ignored until it is
    // true again (4.5.1.4.2). Wait well past that so a following
    // CMD_CHECK_READY can't see the old seek complete and let a step be lost.
+   // Between its fixed disk and cartridge this isn't enough, the heads were
+   // still moving with seek complete true. The manual gives up to 16 ms to
+   // regain track following (4.5.1.3), use --head_settle to wait for it.
    if (head != last_head) {
-      usleep(1000);
+      usleep(head_settle_ms * 1000);
       last_head = head;
    }
 }
