@@ -383,7 +383,9 @@ void mfmx_record_sector(DRIVE_PARAMS *drive_params, SECTOR_STATUS *sector_status
       sector_status, track_index);
    entry.sector_id = (uint32_t) sector_status->sector;
    entry.cyl_id = (uint32_t) sector_status->cyl;
-   entry.head_id = (uint32_t) sector_status->head;
+   // Keep the ID which is on the disk
+   entry.head_id = (uint32_t) (drive_params->header_heads_specified ?
+      drive_params->header_heads[sector_status->head] : sector_status->head);
    entry.sector_size = sector_size;
    entry.status = status;
    entry.retry_count = 0;

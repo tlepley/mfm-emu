@@ -58,6 +58,8 @@ int emu_file_write_header(char *fn, int num_cyl, int num_head, char *cmdline,
       uint32_t track_bytes);
 int emu_file_read_header(char *fn, EMU_FILE_INFO *emu_file_info_out,
       int rewrite, int direct);
+void emu_file_seek_write_track(int fd, int cyl, int head, int num_head,
+      uint32_t track_bytes);
 void emu_file_write_track_bits(int fd, uint32_t *words, int num_words, int cyl,
       int head, uint32_t track_bytes);
 int emu_file_read_track_bits(int fd, EMU_FILE_INFO *emu_file_info,

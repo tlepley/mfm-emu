@@ -452,6 +452,32 @@ int emu_file_read_header(char *fn, EMU_FILE_INFO *emu_file_info,
    return fd;
 }
 
+// Seek to where a track is stored in an emulation file being written. Only
+// needed if the tracks aren't written in order. The first call must be for the
+// first track written, right after the file header.
+//
+// fd: File descriptor to write to
+// cyl: Cylinder of track
+// head: Head/track number
+// num_head: Number of heads in file
+// track_bytes: The size of each track data in bytes.
+void emu_file_seek_write_track(int fd, int cyl, int head, int num_head,
+   uint32_t track_bytes)
+{
+   static off_t first_track = -1;
+
+   if (first_track == -1) {
+      first_track = lseek(fd, 0, SEEK_CUR);
+   }
+   // Track header is ID, cylinder, and head
+   if (first_track == -1 || lseek(fd, first_track +
+         ((off_t) cyl * num_head + head) * (track_bytes + 4*3), SEEK_SET) == -1) {
+      msg(MSG_FATAL, "Failed to seek in emulation file %s\n",
+            strerror(errno));
+      exit(1);
+   }
+}
+
 // Write track header and bits
 //
 // fd: File descriptor to write to

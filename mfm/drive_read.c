@@ -78,6 +78,9 @@ void drive_read_disk(DRIVE_PARAMS *drive_params, void *deltas, int max_deltas)
    // Loop variable
    int cyl, head;
    int cntr;
+   // Heads to read in each pass over the cylinders, normally all in one pass
+   int pass_heads = drive_params->num_head;
+   int num_pass, pass_cyl, first_head;
    // Retry counter, counts up
    int err_cnt;
    // No seek retry counter, counts down
@@ -110,10 +113,22 @@ void drive_read_disk(DRIVE_PARAMS *drive_params, void *deltas, int max_deltas)
 
    mfm_decode_setup(drive_params, 1);
 
-   for (cyl = 0; cyl < drive_params->num_cyl; cyl++) {
+   if (drive_params->heads_per_pass > 0 &&
+         drive_params->heads_per_pass < pass_heads) {
+      pass_heads = drive_params->heads_per_pass;
+   }
+   num_pass = pass_heads > 0 ?
+         (drive_params->num_head + pass_heads - 1) / pass_heads : 0;
+
+   for (pass_cyl = 0; pass_cyl < num_pass * drive_params->num_cyl; pass_cyl++) {
+      cyl = pass_cyl % drive_params->num_cyl;
+      first_head = pass_cyl / drive_params->num_cyl * pass_heads;
+      if (cyl == 0 && num_pass > 1)
+         msg(MSG_INFO, "Reading from head %d\n", first_head);
       if (cyl % 5 == 0)
          msg(MSG_PROGRESS, "At cyl %d\r", cyl);
-      for (head = 0; head < drive_params->num_head; head++) {
+      for (head = first_head; head < first_head + pass_heads &&
+            head < drive_params->num_head; head++) {
          int recovered = 0;
          int retries;
 
