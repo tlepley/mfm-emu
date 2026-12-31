@@ -128,8 +128,9 @@ int main(int argc, char *argv[])
          drive_params.transitions_filename != NULL) {
       read = 1;
    }
-   if (!read && !drive_params.analyze && !drive_params.park_cyl) {
-      msg(MSG_FATAL, "Analyze, park and/or output filenames must be specified\n");
+   if (!read && !drive_params.analyze && !drive_params.park_cyl &&
+         !drive_params.seek_test) {
+      msg(MSG_FATAL, "Analyze, seek test, park and/or output filenames must be specified\n");
       exit(1);
    }
 
@@ -195,6 +196,10 @@ int main(int argc, char *argv[])
       printf("Check extracted data file. Some Xebec controllers need --xebec_skew option\n  to generate valid extracted data file\n");
    }
        
+
+   if (drive_params.seek_test) {
+      drive_seek_test(&drive_params, deltas, max_deltas);
+   }
 
    if (read) {
       drive_setup(&drive_params);

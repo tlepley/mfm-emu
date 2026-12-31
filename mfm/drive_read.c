@@ -1,6 +1,7 @@
 // This module is routines for reading the disk drive.
 // drive_setup sets up the drive for reading.
 // drive_read_disk reads the disk drive.
+// drive_seek_test tests the head positioning.
 // drive_read_track read a track of deltas from a drive. It steps the
 //    head if necessary.
 // 
@@ -272,6 +273,190 @@ void drive_read_disk(DRIVE_PARAMS *drive_params, void *deltas, int max_deltas)
    deltas_stop_thread();
 
    return;
+}
+
+// Check the heads are on the expected cylinder using the sector headers
+//
+// drive_params: Drive parameters
+// cyl: Cylinder the heads should be on
+// deltas: Memory array containing the raw MFM delta time transition data
+// max_deltas: Size of deltas array
+// return: Cylinder found, cyl if any header has it. -1 if no header readable
+static int seek_test_read_cyl(DRIVE_PARAMS *drive_params, int cyl,
+      void *deltas, int max_deltas)
+{
+   SECTOR_STATUS sector_status_list[MAX_SECTORS];
+   int found_cyl = -1;
+   int try, i;
+
+   for (try = 0; try < 3 && found_cyl == -1; try++) {
+      int msg_mask_hold;
+
+      drive_read_track(drive_params, cyl, 0, deltas, max_deltas, 0);
+      mfm_init_sector_status_list(sector_status_list, drive_params->num_sectors);
+      // Only the position matters here, don't print the read errors
+      msg_mask_hold = msg_set_err_mask(MSG_FATAL);
+      mfm_decode_track(drive_params, cyl, 0, deltas, NULL, sector_status_list);
+      msg_set_err_mask(msg_mask_hold);
+      for (i = 0; i < drive_params->num_sectors && found_cyl != cyl; i++) {
+         if ((sector_status_list[i].status & SECT_HEADER_FOUND) &&
+               !(sector_status_list[i].status & SECT_BAD_HEADER)) {
+            found_cyl = sector_status_list[i].cyl;
+         }
+      }
+   }
+   return found_cyl;
+}
+
+// Seek for the seek test. Exits if the drive doesn't complete the seek.
+//
+// drive_params: Drive parameters
+// cyl: Cylinder to seek to
+// seek_ms: If not NULL returns time for the seek in milliseconds
+// return: 0 if ok, 1 if drive is at track 0 when it shouldn't be or isn't when
+//    it should
+static int seek_test_seek(DRIVE_PARAMS *drive_params, int cyl, double *seek_ms)
+{
+   struct timespec start, end;
+   int steps = cyl - drive_current_cyl();
+   int rc = 0;
+
+   clock_gettime(CLOCK_MONOTONIC, &start);
+   if (steps != 0) {
+      rc = drive_step(drive_params->step_speed, steps,
+         DRIVE_STEP_UPDATE_CYL, DRIVE_STEP_RET_ERR);
+   }
+   // Seek complete may not drop right after the step pulses. Wait and check
+   // again so the next steps aren't sent while the heads are still moving.
+   // This also gives time for track 0 to change.
+   usleep(1000);
+   if (rc == DRIVE_STEP_TIMEOUT || pru_exec_cmd(CMD_CHECK_READY, 0) != 0) {
+      msg(MSG_FATAL, "Seek to cylinder %d didn't complete, seek test stopped\n",
+         cyl);
+      drive_print_drive_status(MSG_FATAL, drive_get_drive_status());
+      exit(1);
+   }
+   clock_gettime(CLOCK_MONOTONIC, &end);
+   if (seek_ms != NULL) {
+      *seek_ms = (end.tv_sec - start.tv_sec) * 1e3 +
+         (end.tv_nsec - start.tv_nsec) / 1e6;
+   }
+   return rc == DRIVE_STEP_RECAL || (drive_at_track0() != 0) != (cyl == 0);
+}
+
+// Test head positioning. Seeks go back and forth between the two ends of the
+// disk and get one cylinder shorter each time until they meet in the middle,
+// so every cylinder is reached once per pass by a seek of a different length.
+//
+// If the format is known the sector headers of the first head are read after
+// each seek to verify the cylinder. In all cases track 0 must only be found at
+// cylinder 0, also when returning to it at the end of the pass. Nothing is
+// written to the output files.
+//
+// drive_params: Drive parameters
+// deltas: Memory array containing the raw MFM delta time transition data
+// max_deltas: Size of deltas array
+void drive_seek_test(DRIVE_PARAMS *drive_params, void *deltas, int max_deltas)
+{
+   // Work on a copy so the statistics and files of a following read aren't
+   // changed
+   DRIVE_PARAMS test_params;
+   int num_cyl = drive_params->num_cyl;
+   int verify = drive_params->controller != CONTROLLER_NONE;
+   int pass, len;
+   int seeks = 0, errors = 0, unreadable = 0;
+   double ms, total_ms = 0, full_ms = 0, single_ms = 0;
+
+   if (num_cyl < 2) {
+      msg(MSG_FATAL, "Seek test needs at least 2 cylinders\n");
+      exit(1);
+   }
+   if (drive_params->drive == 0) {
+      drive_find(drive_params);
+   }
+   drive_setup(drive_params);
+
+   test_params = *drive_params;
+   test_params.extract_filename = NULL;
+   test_params.transitions_filename = NULL;
+   test_params.emulation_filename = NULL;
+   test_params.emulation_output = 0;
+   test_params.analyze_in_progress = 1;
+
+   msg(MSG_INFO, "Seek test on cylinders 0 to %d, %d pass%s, %s\n", num_cyl - 1,
+      drive_params->seek_test, drive_params->seek_test > 1 ? "es" : "",
+      verify ? "checking cylinder in sector headers" :
+      "format not known so only checking seek complete and track 0");
+   if (verify) {
+      deltas_start_thread(NULL);
+      mfm_decode_setup(&test_params, 0);
+   }
+
+   for (pass = 1; pass <= drive_params->seek_test; pass++) {
+      int cyl = 0;
+      int dir = 1;
+
+      for (len = num_cyl - 1; len > 0; len--) {
+         int from = drive_current_cyl();
+         int bad;
+
+         cyl += dir * len;
+         dir = -dir;
+         msg(MSG_PROGRESS, "Pass %d cyl %4d\r", pass, cyl);
+         bad = seek_test_seek(&test_params, cyl, &ms);
+         seeks++;
+         total_ms += ms;
+         if (len == num_cyl - 1) {
+            full_ms += ms;
+         }
+         if (len == 1) {
+            single_ms += ms;
+         }
+         if (bad) {
+            msg(MSG_ERR, "Seek from cyl %d to %d: drive at track 0\n", from, cyl);
+         } else if (verify) {
+            int found = seek_test_read_cyl(&test_params, cyl, deltas, max_deltas);
+
+            if (found == -1) {
+               msg(MSG_ERR, "Seek from cyl %d to %d: no readable header\n",
+                  from, cyl);
+               unreadable++;
+            } else if (found != cyl) {
+               msg(MSG_ERR, "Seek from cyl %d to %d: found cyl %d, off by %d\n",
+                  from, cyl, found, found - cyl);
+               bad = 1;
+            }
+         }
+         if (bad) {
+            errors++;
+            // Position is wrong, start again from a known one so the
+            // following seeks aren't also reported
+            drive_seek_track0();
+         }
+      }
+      // Return counting the steps. Check at cylinder 1 since a drive too close
+      // to track 0 would just stop there.
+      if (seek_test_seek(&test_params, 1, NULL) ||
+            seek_test_seek(&test_params, 0, NULL)) {
+         msg(MSG_ERR, "Track 0 not where expected after pass %d, steps were lost\n",
+            pass);
+         errors++;
+         drive_seek_track0();
+      }
+   }
+   if (verify) {
+      deltas_stop_thread();
+   }
+
+   msg(MSG_INFO, "Seek time full stroke %.1f ms, one cylinder %.1f ms, average of all lengths %.1f ms\n",
+      full_ms / drive_params->seek_test, single_ms / drive_params->seek_test,
+      total_ms / seeks);
+   msg(MSG_INFO, "Seek test %s: %d seeks, %d positioning errors",
+      errors ? "FAILED" : "done", seeks, errors);
+   if (verify) {
+      msg(MSG_INFO, ", %d cylinders without readable header", unreadable);
+   }
+   msg(MSG_INFO, "\n");
 }
 
 // Read a track of deltas from a drive

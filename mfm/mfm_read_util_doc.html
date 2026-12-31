@@ -133,6 +133,15 @@ and others might also. <a href="ftp://ftp.seagate.com/techsuppt/mfm/">ftp://ftp.
 retries on read errors. Only valid for read command. The optional
 second parameter specifies the number of retries before seeking off
 track and back. Default 50,4.</p>
+<p style="margin-bottom: 0in">--seek_test[=#] -S[#]</p>
+<p style="margin-left: 0.5in; margin-bottom: 0in">Test the head
+positioning, mfm_read only. Seeks go back and forth between the first and
+last cylinders and get one cylinder shorter each time until they meet in
+the middle. The optional value is the number of passes, default 1. Use it
+with --analyze to verify the cylinder in the sector headers of the first
+head after each seek. With only --cylinders it checks seek complete and
+that track 0 is found where expected. The drive is read but not written.
+If output files are also specified the test is done before reading.</p>
 <p style="margin-bottom: 0in">--sector_length  -l #</p>
 <p style="margin-left: 0.5in; margin-bottom: 0in">The sector data
 area length in bytes. Default is 512.</p>

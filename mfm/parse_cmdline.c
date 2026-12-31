@@ -554,9 +554,10 @@ static struct option long_options[] = {
          {"park", 1, NULL, 'P'},
          {"header_heads", 1, NULL, 'o'},
          {"heads_per_pass", 1, NULL, 'p'},
+         {"seek_test", 2, NULL, 'S'},
          {NULL, 0, NULL, 0}
 };
-static char short_options[] = "s:h:c:g:d:f:j:l:ui:3H:r:a::q:b:t:e:m:vn:M:w:IxP:o:p:";
+static char short_options[] = "s:h:c:g:d:f:j:l:ui:3H:r:a::q:b:t:e:m:vn:M:w:IxP:o:p:S::";
 
 // Main routine for parsing command lines
 //
@@ -806,6 +807,16 @@ void parse_cmdline(int argc, char *argv[], DRIVE_PARAMS *drive_params,
                drive_params->park_cyl = 0;
             }
             break;
+         case 'S':
+            drive_params->seek_test = optarg == NULL ? 1 : atoi(optarg);
+            if (drive_params->seek_test <= 0) {
+               msg(MSG_FATAL, "Seek test passes must be greater than 0\n");
+               if (!ignore_invalid_options) {
+                  exit(1);
+               }
+               drive_params->seek_test = 0;
+            }
+            break;
          case 'x':
             if (optarg == NULL) {
                drive_params->xebec_skew = 1;
@@ -847,12 +858,19 @@ void parse_validate_options(DRIVE_PARAMS *drive_params, int mfm_read) {
    // For mfm_util drive doesn't need to be specified. This
    // option error handling is getting messy.
    if (mfm_read) {
-      // Drive 1-4 valid if specified. If analyze or park specified drive
-      // will be 0 and the drive is searched for
+      // Drive 1-4 valid if specified. If analyze, park or seek test specified
+      // drive will be 0 and the drive is searched for
       if ((drive_params->drive < 1 || drive_params->drive > 4) &&
-          !((drive_params->analyze || drive_params->park_cyl) &&
-          drive_params->drive == 0)) {
+          !((drive_params->analyze || drive_params->park_cyl ||
+          drive_params->seek_test) && drive_params->drive == 0)) {
          msg(MSG_FATAL, "Drive must be between 1 and 4\n");
+         exit(1);
+      }
+      // Without the size of the drive we could hit the end stop
+      if (drive_params->seek_test && !drive_params->analyze &&
+          (drive_params->num_cyl < 2 || drive_params->num_cyl > MAX_CYL)) {
+         msg(MSG_FATAL, "Seek test requires --analyze or --cylinders 2 to %d\n",
+            MAX_CYL);
          exit(1);
       }
    } else {

@@ -367,6 +367,8 @@ typedef struct {
    int analyze_head;
    // Cylinder to park the heads on before exit. 0 if no park
    int park_cyl;
+   // Number of passes of the seek test. 0 if no test
+   int seek_test;
    // What options have been set. Used by command line parsing and validation
    uint32_t opt_mask;
    // Command line note parameter
