@@ -182,6 +182,7 @@ void drive_set_head(int head)
    };
    static int first_time = 1;
    static int fd[4];
+   static int last_head = -1;
    int i;
    int board_revision;
 
@@ -211,6 +212,15 @@ void drive_set_head(int head)
       }
    }
    usleep(10); // Allow lines to settle
+   // The DMA Micro-Magnum 5/5 repositions the heads after a head change. Its
+   // OEM manual allows up to 200 us for seek complete to go false (4.5.2.1),
+   // and steps sent more than 200 us after the change are ignored until it is
+   // true again (4.5.1.4.2). Wait well past that so a following
+   // CMD_CHECK_READY can't see the old seek complete and let a step be lost.
+   if (head != last_head) {
+      usleep(1000);
+      last_head = head;
+   }
 }
 
 // Returns non zero if track 0 signal is active (zero)
