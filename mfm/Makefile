@@ -14,6 +14,8 @@ PRU2 = mfm_write0.bin mfm_write1.bin
 
 OBJDIR=obj
 INCDIR=inc
+# MFMX format library, git submodule
+MFMX_DIR=../ext/mfmx
 
 LIBRARIES = pthread prussdrv m rt
 
@@ -22,18 +24,18 @@ SOURCES =  mfm_read.c mfm_decoder.c wd_mfm_decoder.c xebec_mfm_decoder.c \
 	deltas_read.c drive.c emu_tran_file.c corvus_mfm_decoder.c \
 	northstar_mfm_decoder.c board.c drive_read.c tagged_mfm_decoder.c \
         perq_mfm_decoder.c mfmx.c
-OBJECTS = $(addprefix $(OBJDIR)/, $(SOURCES:.c=.o))
+OBJECTS = $(addprefix $(OBJDIR)/, $(SOURCES:.c=.o)) $(OBJDIR)/libmfmx.o
 SOURCES2 =  mfm_util.c mfm_decoder.c wd_mfm_decoder.c xebec_mfm_decoder.c \
 	crc_ecc.c msg.c parse_cmdline.c emu_tran_file.c corvus_mfm_decoder.c \
 	northstar_mfm_decoder.c analyze.c deltas_read_file.c drive_file.c \
         tagged_mfm_decoder.c perq_mfm_decoder.c mfmx.c
-OBJECTS2 = $(addprefix $(OBJDIR)/, $(SOURCES2:.c=.o))
+OBJECTS2 = $(addprefix $(OBJDIR)/, $(SOURCES2:.c=.o)) $(OBJDIR)/libmfmx.o
 SOURCES3 =  mfm_write.c msg.c parse_cmdline_write.c emu_tran_file.c \
 	drive.c pru_setup.c crc_ecc.c board.c drive_write.c
 OBJECTS3 = $(addprefix $(OBJDIR)/, $(SOURCES3:.c=.o))
 INCLUDES = $(addprefix $(INCDIR)/, analyze.h cmd.h crc_ecc.h deltas_read.h \
 	drive.h emu_tran_file.h mfm_decoder.h msg.h parse_cmdline.h \
-	pru_setup.h version.h mfmx.h)
+	pru_setup.h version.h mfmx.h) $(MFMX_DIR)/include/mfmx/mfmx.h
 
 CC = c99
 
@@ -56,7 +58,7 @@ endif
 # run pru_sw/utils/pasm_source/linuxbuild
 PRU_PACKAGE_PATH = ../am335x_pru_package
 LIB_PATH =
-INCL_PATH = -I $(INCDIR)/ -I /usr/include/libiberty/
+INCL_PATH = -I $(INCDIR)/ -I $(MFMX_DIR)/include -I /usr/include/libiberty/
 PASM = pasm
 ifneq ($(wildcard $(PRU_PACKAGE_PATH)),)
    $(info Using local copy of am335x_pru_package)
@@ -104,5 +106,9 @@ clean :
 
 $(OBJDIR)/%.o: %.c $(INCLUDES) | obj
 	$(CC) $(CFLAGS) -c -o $@ $<
+$(OBJDIR)/libmfmx.o: $(MFMX_DIR)/src/mfmx.c $(MFMX_DIR)/include/mfmx/mfmx.h | obj
+	$(CC) $(CFLAGS) -c -o $@ $<
+$(MFMX_DIR)/src/mfmx.c $(MFMX_DIR)/include/mfmx/mfmx.h:
+	@echo "MFMX library missing in $(MFMX_DIR), run: git submodule update --init"; false
 obj:
 	mkdir $@

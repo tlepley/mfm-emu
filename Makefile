@@ -20,6 +20,7 @@ $(TARGETS) : % : $(addsuffix %,$(SUBDIRS))
 update:
 	cd mfm
 	git pull --ff-only
+	git submodule update --init
 	make
 
 $(SUBDIRS_TARGETS) :

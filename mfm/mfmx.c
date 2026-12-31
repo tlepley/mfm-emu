@@ -8,68 +8,8 @@
 
 #include "msg.h"
 #include "mfmx.h"
+#include "mfmx/mfmx.h"
 
-#define MFMX_MAGIC "MFMX"
-#define MFMX_VERSION_MAJOR 1u
-#define MFMX_VERSION_MINOR 0u
-#define MFMX_ENCODING_MFM 1u
-
-#define MFMX_STATUS_PRESENT 0x00000001u
-#define MFMX_STATUS_HEADER_BAD 0x00000002u
-#define MFMX_STATUS_DATA_BAD_CRC 0x00000004u
-#define MFMX_STATUS_DELETED_MARK 0x00000008u
-#define MFMX_STATUS_MARKED_BAD_OR_SPARE 0x00000010u
-
-typedef struct {
-   uint32_t cyl;
-   uint32_t head;
-   uint32_t first_sector_index;
-   uint32_t sector_count;
-   uint32_t track_flags;
-   uint32_t reserved0;
-} MFMX_TRACK_ENTRY;
-
-typedef struct {
-   uint32_t track_index;
-   uint32_t physical_index;
-   uint32_t sector_id;
-   uint32_t cyl_id;
-   uint32_t head_id;
-   uint32_t sector_size;
-   uint32_t status;
-   uint32_t retry_count;
-   uint64_t data_offset;
-   uint32_t data_length;
-   uint32_t data_crc32;
-   uint32_t reserved1;
-   uint32_t reserved2;
-} MFMX_SECTOR_ENTRY;
-
-typedef struct __attribute__((packed)) {
-   uint8_t magic[4];
-   uint32_t version_major;
-   uint32_t version_minor;
-   uint32_t flags;
-   uint32_t encoding_type;
-   uint32_t cylinders;
-   uint32_t heads;
-   uint32_t nominal_sectors_per_track;
-   uint32_t nominal_sector_size;
-   uint32_t track_count;
-   uint32_t sector_count;
-   uint64_t off_track_table;
-   uint64_t off_sector_table;
-   uint64_t off_data_blob;
-   uint64_t off_text_block;
-   uint64_t len_track_table;
-   uint64_t len_sector_table;
-   uint64_t len_data_blob;
-   uint64_t len_text_block;
-   uint32_t header_crc32;
-   uint8_t reserved[16];
-} MFMX_HEADER;
-
-typedef char MFMX_HEADER_MUST_BE_128_BYTES[(sizeof(MFMX_HEADER) == 128u) ? 1 : -1];
 
 typedef struct {
    int active;
@@ -79,10 +19,10 @@ typedef struct {
    int32_t *logical_to_sector;
    uint32_t logical_count;
    uint32_t sectors_per_track;
-   MFMX_TRACK_ENTRY *tracks;
+   mfmx_track *tracks;
    uint32_t num_tracks;
    uint32_t cap_tracks;
-   MFMX_SECTOR_ENTRY *sectors;
+   mfmx_sector *sectors;
    uint32_t num_sectors;
    uint32_t cap_sectors;
    uint32_t *track_merged_order;
@@ -215,20 +155,6 @@ static uint32_t merged_physical_index(uint32_t track_index,
    return fallback_index;
 }
 
-static uint32_t crc32_ieee(const uint8_t *data, size_t len) {
-   uint32_t crc = 0xffffffffu;
-   size_t i;
-   for (i = 0; i < len; i++) {
-      uint32_t c = (crc ^ data[i]) & 0xffu;
-      int j;
-      for (j = 0; j < 8; j++) {
-         c = (c & 1u) ? (0xedb88320u ^ (c >> 1)) : (c >> 1);
-      }
-      crc = (crc >> 8) ^ c;
-   }
-   return crc ^ 0xffffffffu;
-}
-
 static void grow_tracks_if_needed(void) {
    if (g_mfmx.num_tracks < g_mfmx.cap_tracks) {
       return;
@@ -314,8 +240,8 @@ static uint32_t canonical_physical_index(DRIVE_PARAMS *drive_params,
 }
 
 static int compare_sector_entries(const void *va, const void *vb) {
-   const MFMX_SECTOR_ENTRY *a = va;
-   const MFMX_SECTOR_ENTRY *b = vb;
+   const mfmx_sector *a = va;
+   const mfmx_sector *b = vb;
 
    if (a->track_index != b->track_index) {
       return (a->track_index < b->track_index) ? -1 : 1;
@@ -450,7 +376,7 @@ void mfmx_record_sector(DRIVE_PARAMS *drive_params, SECTOR_STATUS *sector_status
       exit(1);
    }
 
-   MFMX_SECTOR_ENTRY entry;
+   mfmx_sector entry;
    memset(&entry, 0, sizeof(entry));
    entry.track_index = track_index;
    entry.physical_index = canonical_physical_index(drive_params,
@@ -467,7 +393,7 @@ void mfmx_record_sector(DRIVE_PARAMS *drive_params, SECTOR_STATUS *sector_status
 
    if (bytes != NULL) {
       entry.data_length = sector_size;
-      entry.data_crc32 = crc32_ieee(bytes, sector_size);
+      entry.data_crc32 = mfmx_crc32(0, bytes, sector_size);
       g_mfmx.data_len += sector_size;
    }
 
@@ -551,12 +477,12 @@ static void apply_track_skew(DRIVE_PARAMS *drive_params, uint32_t track_index) {
 
    uint32_t base = (cyl * drive_params->num_head + head) * ns;
    int32_t idx[ns];
-   MFMX_SECTOR_ENTRY old[ns];
+   mfmx_sector old[ns];
 
    for (uint32_t i = 0; i < ns; i++) {
       idx[i] = g_mfmx.logical_to_sector[base + i];
       if (idx[i] >= 0) {
-         MFMX_SECTOR_ENTRY *e = &g_mfmx.sectors[idx[i]];
+         mfmx_sector *e = &g_mfmx.sectors[idx[i]];
          old[i] = *e;
          e->status = (e->status & ~data_status) | MFMX_STATUS_DATA_BAD_CRC;
          e->data_length = 0;
@@ -580,7 +506,7 @@ static void apply_track_skew(DRIVE_PARAMS *drive_params, uint32_t track_index) {
          mfmx_record_sector(drive_params, &st, NULL, old[i].sector_size);
          idx[to] = g_mfmx.logical_to_sector[base + to];
       }
-      MFMX_SECTOR_ENTRY *dst = &g_mfmx.sectors[idx[to]];
+      mfmx_sector *dst = &g_mfmx.sectors[idx[to]];
       dst->status = (dst->status & ~data_status) | (old[i].status & data_status);
       dst->data_offset = old[i].data_offset;
       dst->data_length = old[i].data_length;
@@ -593,9 +519,9 @@ void mfmx_done(DRIVE_PARAMS *drive_params) {
       return;
    }
 
-   MFMX_HEADER header;
-   MFMX_TRACK_ENTRY *sorted_tracks = NULL;
-   MFMX_SECTOR_ENTRY *sorted_sectors = NULL;
+   mfmx_header header;
+   mfmx_track *sorted_tracks = NULL;
+   mfmx_sector *sorted_sectors = NULL;
    uint32_t sector_cursor = 0;
    uint32_t i;
    memset(&header, 0, sizeof(header));
@@ -669,9 +595,9 @@ void mfmx_done(DRIVE_PARAMS *drive_params) {
    }
 
    const uint64_t len_track_table =
-      (uint64_t) g_mfmx.num_tracks * sizeof(MFMX_TRACK_ENTRY);
+      (uint64_t) g_mfmx.num_tracks * MFMX_TRACK_ENTRY_SIZE;
    const uint64_t len_sector_table =
-      (uint64_t) g_mfmx.num_sectors * sizeof(MFMX_SECTOR_ENTRY);
+      (uint64_t) g_mfmx.num_sectors * MFMX_SECTOR_ENTRY_SIZE;
 
    memcpy(header.magic, MFMX_MAGIC, 4);
    header.version_major = MFMX_VERSION_MAJOR;
@@ -684,7 +610,7 @@ void mfmx_done(DRIVE_PARAMS *drive_params) {
    header.nominal_sector_size = (uint32_t) drive_params->sector_size;
    header.track_count = g_mfmx.num_tracks;
    header.sector_count = g_mfmx.num_sectors;
-   header.off_track_table = (uint64_t) sizeof(MFMX_HEADER);
+   header.off_track_table = MFMX_HEADER_SIZE;
    header.off_sector_table = header.off_track_table + len_track_table;
    header.off_data_blob = header.off_sector_table + len_sector_table;
    header.len_track_table = len_track_table;
@@ -693,8 +619,23 @@ void mfmx_done(DRIVE_PARAMS *drive_params) {
    header.off_text_block = header.off_data_blob + header.len_data_blob;
    header.len_text_block = 0;
 
-   header.header_crc32 = 0;
-   header.header_crc32 = crc32_ieee((const uint8_t *) &header, sizeof(header));
+   // Header and tables are encoded together then written in one go
+   size_t table_len = MFMX_HEADER_SIZE + (size_t) len_track_table +
+      (size_t) len_sector_table;
+   uint8_t *table = malloc(table_len);
+   if (table == NULL) {
+      msg(MSG_FATAL, "MFMX alloc tables failed\n");
+      exit(1);
+   }
+   uint8_t *p = table;
+   mfmx_encode_header(&header, p);
+   p += MFMX_HEADER_SIZE;
+   for (i = 0; i < g_mfmx.num_tracks; i++, p += MFMX_TRACK_ENTRY_SIZE) {
+      mfmx_encode_track(&sorted_tracks[i], p);
+   }
+   for (i = 0; i < g_mfmx.num_sectors; i++, p += MFMX_SECTOR_ENTRY_SIZE) {
+      mfmx_encode_sector(&sorted_sectors[i], p);
+   }
 
    int out = open(drive_params->extract_filename, O_WRONLY | O_CREAT | O_TRUNC, 0664);
    if (out < 0) {
@@ -702,22 +643,11 @@ void mfmx_done(DRIVE_PARAMS *drive_params) {
       exit(1);
    }
 
-   if (write(out, &header, sizeof(header)) != (ssize_t) sizeof(header)) {
-      msg(MSG_FATAL, "MFMX write header failed: %s\n", strerror(errno));
+   if (write(out, table, table_len) != (ssize_t) table_len) {
+      msg(MSG_FATAL, "MFMX write header and tables failed: %s\n", strerror(errno));
       exit(1);
    }
-   if (len_track_table > 0 &&
-         write(out, sorted_tracks, (size_t) len_track_table) !=
-         (ssize_t) len_track_table) {
-      msg(MSG_FATAL, "MFMX write track table failed: %s\n", strerror(errno));
-      exit(1);
-   }
-   if (len_sector_table > 0 &&
-         write(out, sorted_sectors, (size_t) len_sector_table) !=
-         (ssize_t) len_sector_table) {
-      msg(MSG_FATAL, "MFMX write sector table failed: %s\n", strerror(errno));
-      exit(1);
-   }
+   free(table);
 
    uint8_t buf[MAX_SECTOR_SIZE];
    for (i = 0; i < g_mfmx.num_sectors; i++) {
