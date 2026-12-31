@@ -250,7 +250,7 @@ int main (int argc, char *argv[])
 
    // Now parse the full command line. This allows overriding options that
    // were in the transition file header.
-   parse_cmdline(argc, argv, &drive_params, "MrdiPS", 0, 0, 0, 0);
+   parse_cmdline(argc, argv, &drive_params, "MrdiPST", 0, 0, 0, 0);
    if (!drive_params.head_map_specified &&
          !drive_params.header_heads_specified) {
       drive_params.head_map_specified = stored_head_map;
@@ -1170,7 +1170,7 @@ void ext2emu(int argc, char *argv[])
    int calc_size;
    CONTROLLER *controller;
 
-   parse_cmdline(argc, argv, &drive_params, "sgjdlu3ratPopS", 1, 0, 0, 1);
+   parse_cmdline(argc, argv, &drive_params, "sgjdlu3ratPopST", 1, 0, 0, 1);
 
    parse_validate_options_listed(&drive_params, "hcemf");
 

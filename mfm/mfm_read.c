@@ -166,6 +166,10 @@ int main(int argc, char *argv[])
       msg(MSG_ERR, "Unable to set CPU to maximum speed\n");
    }
 
+   if (drive_params.head_settle_ms) {
+      drive_set_head_settle(drive_params.head_settle_ms);
+   }
+
    if (!(drive_get_drive_status() & BIT_MASK(R31_DRIVE_SEL))) {
       msg(MSG_ERR,"** Drive selected without select, is J3 20 pin cable reversed? **\n");
    }

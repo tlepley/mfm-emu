@@ -94,6 +94,12 @@ of a cylinder are read before the next cylinder. For the DMA Micro-Magnum
 5/5 use --heads_per_pass 2 to read the fixed disk then the cartridge, so
 the drive has to reposition between them only once. Transition and MFMX
 files keep the tracks in this order.</p>
+<p style="margin-bottom: 0in">--head_settle -T #</p>
+<p style="margin-left: 0.5in; margin-bottom: 0in">Time in milliseconds
+to wait after a head change before using seek complete, mfm_read only.
+Default 1. The DMA Micro-Magnum 5/5 can take up to 16 ms to reposition,
+use --head_settle 20 when reading the fixed disk and the cartridge
+alternately.</p>
 <p style="margin-bottom: 0in">--header_crc  -g #h,#h,#h[,#h]</p>
 <p style="margin-left: 0.5in; margin-bottom: 0in">The CRC/ECC
 parameters for the sector header. Initial value, polynomial,

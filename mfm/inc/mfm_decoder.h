@@ -369,6 +369,8 @@ typedef struct {
    int park_cyl;
    // Number of passes of the seek test. 0 if no test
    int seek_test;
+   // Milliseconds to wait after a head change. 0 to use the default
+   int head_settle_ms;
    // What options have been set. Used by command line parsing and validation
    uint32_t opt_mask;
    // Command line note parameter
