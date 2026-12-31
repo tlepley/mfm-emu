@@ -1878,6 +1878,11 @@ void update_emu_track_words(DRIVE_PARAMS * drive_params,
       }
    }
    if (write_track) {
+      // Tracks aren't in file order when the heads are read in several passes
+      if (drive_params->heads_per_pass > 0) {
+         emu_file_seek_write_track(drive_params->emu_fd, cyl, head,
+               drive_params->num_head, drive_params->emu_track_data_bytes);
+      }
       // If it is at least as good use the track that was from one read
       // since it is more likely to be ok
       if (best_track_weight >= best_fixed_track_weight) {
@@ -2358,6 +2363,13 @@ static void print_missing_cyl(DRIVE_PARAMS *drive_params) {
 // exp_head: Expected head
 // return: Corrected head value
 int mfm_fix_head(DRIVE_PARAMS *drive_params, int exp_head, int head) {
+   if (drive_params->header_heads_specified) {
+      if (head == drive_params->header_heads[exp_head]) {
+         return exp_head;
+      }
+      // Wrong ID, make sure it isn't taken for the expected head
+      return head != exp_head ? head : (exp_head + 1) % MAX_HEAD;
+   }
    if (drive_params->head_map_specified && head >= 0 && head < MAX_HEAD &&
          drive_params->head_map[head] != -1) {
       head = drive_params->head_map[head];

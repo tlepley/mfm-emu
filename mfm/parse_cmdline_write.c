@@ -78,9 +78,10 @@ static struct option long_options[] = {
          {"precomp_ns", 1, NULL, 'p'},
          {"precomp_cyl", 1, NULL, 'c'},
          {"version", 0, NULL, 'v'},
+         {"heads_per_pass", 1, NULL, 'k'},
          {NULL, 0, NULL, 0}
 };
-static char short_options[] = "d:uq:m:p:c:v";
+static char short_options[] = "d:uq:m:p:c:vk:";
 
 
 // Main routine for parsing command lines
@@ -216,6 +217,17 @@ void parse_cmdline(int argc, char *argv[], DRIVE_PARAMS *drive_params,
             break;
          case 'd':
             drive_params->drive = atoi(optarg);
+            break;
+         case 'k':
+            drive_params->heads_per_pass = atoi(optarg);
+            if (drive_params->heads_per_pass <= 0 ||
+                  drive_params->heads_per_pass > MAX_HEAD) {
+               msg(MSG_FATAL, "Heads per pass must be 1 to %d\n", MAX_HEAD);
+               if (!ignore_invalid_options) {
+                  exit(1);
+               }
+               drive_params->heads_per_pass = 0;
+            }
             break;
          case 'q':
             msg_set_err_mask(~strtoul(optarg, NULL, 0));

@@ -176,7 +176,7 @@ int main (int argc, char *argv[])
    int transition_file = 1;
    EMU_FILE_INFO emu_file_info;
    TRAN_FILE_INFO tran_file_info;
-   int stored_head_map;
+   int stored_head_map, stored_header_heads;
 
    // Handle extracted data to emulator file conversion
    if (strcmp(basename(argv[0]),"ext2emu") == 0) {
@@ -241,16 +241,21 @@ int main (int argc, char *argv[])
 
    // A head map stored in the file was already applied to the tracks when the
    // file was written. Applying it again would skip them. One given on the
-   // command line refers to the heads in the file and replaces it.
+   // command line refers to the heads in the file and replaces it. Both
+   // options describe the header head IDs so either replaces the stored one.
    stored_head_map = drive_params.head_map_specified;
+   stored_header_heads = drive_params.header_heads_specified;
    drive_params.head_map_specified = 0;
+   drive_params.header_heads_specified = 0;
 
    // Now parse the full command line. This allows overriding options that
    // were in the transition file header.
    parse_cmdline(argc, argv, &drive_params, "MrdiP", 0, 0, 0, 0);
-   if (stored_head_map && !drive_params.head_map_specified) {
-      drive_params.head_map_specified = 1;
-      drive_params.head_map_headers_only = 1;
+   if (!drive_params.head_map_specified &&
+         !drive_params.header_heads_specified) {
+      drive_params.head_map_specified = stored_head_map;
+      drive_params.head_map_headers_only = stored_head_map;
+      drive_params.header_heads_specified = stored_header_heads;
    }
    // Save final parameters
    drive_params.cmdline = parse_print_cmdline(&drive_params, 0, 0);
@@ -1165,7 +1170,7 @@ void ext2emu(int argc, char *argv[])
    int calc_size;
    CONTROLLER *controller;
 
-   parse_cmdline(argc, argv, &drive_params, "sgjdlu3ratP", 1, 0, 0, 1);
+   parse_cmdline(argc, argv, &drive_params, "sgjdlu3ratPop", 1, 0, 0, 1);
 
    parse_validate_options_listed(&drive_params, "hcemf");
 

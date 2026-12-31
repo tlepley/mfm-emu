@@ -164,6 +164,18 @@ char *parse_print_cmdline(DRIVE_PARAMS *drive_params, int print,
       }
       safe_print(&cmdptr, &cmdleft, " ");
    }
+   if (drive_params->header_heads_specified) {
+      safe_print(&cmdptr, &cmdleft, "--header_heads ");
+      for (int i = 0; i < drive_params->num_head; i++) {
+         safe_print(&cmdptr, &cmdleft, "%s%d", i ? "," : "",
+            drive_params->header_heads[i]);
+      }
+      safe_print(&cmdptr, &cmdleft, " ");
+   }
+   if (drive_params->heads_per_pass > 0) {
+      safe_print(&cmdptr, &cmdleft, "--heads_per_pass %d ",
+         drive_params->heads_per_pass);
+   }
    if (!no_retries_drive_interleave && drive_params->sector_numbers != NULL) {
       int i;
       safe_print(&cmdptr, &cmdleft, " --interleave ");
@@ -405,6 +417,36 @@ static void parse_head_map(char *arg, DRIVE_PARAMS *drive_params,
    }
 }
 
+// Parse the head ID in the sector headers of each head, starting with head 0.
+// Heads not listed have their own number.
+//
+// arg: Head ID list string
+// drive_params: Drive parameters
+// ignore_invalid_options: Don't exit if the list is not valid
+static void parse_header_heads(char *arg, DRIVE_PARAMS *drive_params,
+      int ignore_invalid_options) {
+   int head = 0;
+   char *tok;
+
+   for (int i = 0; i < MAX_HEAD; i++) {
+      drive_params->header_heads[i] = i;
+   }
+   for (tok = strtok(arg, ","); tok != NULL; tok = strtok(NULL, ",")) {
+      int id = atoi(tok);
+
+      if (head >= MAX_HEAD || id < 0 || id >= MAX_HEAD) {
+         msg(MSG_FATAL, "Header heads must be up to %d values from 0 to %d\n",
+            MAX_HEAD, MAX_HEAD - 1);
+         if (!ignore_invalid_options) {
+            exit(1);
+         }
+         return;
+      }
+      drive_params->header_heads[head++] = id;
+   }
+   drive_params->header_heads_specified = 1;
+}
+
 // Parse analyze optional arguments
 //
 // arg: Interleave information string
@@ -510,9 +552,11 @@ static struct option long_options[] = {
          {"xebec_skew", 2, NULL, 'x'},
          {"head_map", 1, NULL, 'H'},
          {"park", 1, NULL, 'P'},
+         {"header_heads", 1, NULL, 'o'},
+         {"heads_per_pass", 1, NULL, 'p'},
          {NULL, 0, NULL, 0}
 };
-static char short_options[] = "s:h:c:g:d:f:j:l:ui:3H:r:a::q:b:t:e:m:vn:M:w:IxP:";
+static char short_options[] = "s:h:c:g:d:f:j:l:ui:3H:r:a::q:b:t:e:m:vn:M:w:IxP:o:p:";
 
 // Main routine for parsing command lines
 //
@@ -661,6 +705,20 @@ void parse_cmdline(int argc, char *argv[], DRIVE_PARAMS *drive_params,
          case 'H':
             parse_head_map(optarg, drive_params, ignore_invalid_options);
             break;
+         case 'o':
+            parse_header_heads(optarg, drive_params, ignore_invalid_options);
+            break;
+         case 'p':
+            drive_params->heads_per_pass = atoi(optarg);
+            if (drive_params->heads_per_pass <= 0 ||
+                  drive_params->heads_per_pass > MAX_HEAD) {
+               msg(MSG_FATAL,"Heads per pass must be 1 to %d\n", MAX_HEAD);
+               if (!ignore_invalid_options) {
+                  exit(1);
+               }
+               drive_params->heads_per_pass = 0;
+            }
+            break;
          case 'f':
             drive_params->controller = parse_controller(optarg, 
                ignore_invalid_options, drive_params, &params_set, track_layout_format_only);
@@ -780,6 +838,12 @@ void parse_cmdline(int argc, char *argv[], DRIVE_PARAMS *drive_params,
 
 void parse_validate_options(DRIVE_PARAMS *drive_params, int mfm_read) {
    int i;
+
+   if (drive_params->head_map_specified &&
+         drive_params->header_heads_specified) {
+      msg(MSG_FATAL, "--head_map and --header_heads can't be used together\n");
+      exit(1);
+   }
    // For mfm_util drive doesn't need to be specified. This
    // option error handling is getting messy.
    if (mfm_read) {

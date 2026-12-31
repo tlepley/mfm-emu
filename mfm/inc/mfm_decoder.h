@@ -328,6 +328,14 @@ typedef struct {
    // Non zero if tracks in the input file are already stored by logical head.
    // The map is then only used for the head IDs in the sector headers.
    int head_map_headers_only;
+   // Head ID expected in the sector headers of each head, for drives where it
+   // isn't the number of the head such as a fixed disk and a cartridge both
+   // numbered from 0.
+   int header_heads[MAX_HEAD];
+   int header_heads_specified;
+   // Number of heads to read on all the cylinders before reading the next
+   // heads. 0 to read all the heads of a cylinder before the next cylinder.
+   int heads_per_pass;
    // Number of retries to do when an error is found reading the disk
    int retries;
    // Number of retries to do without seeking

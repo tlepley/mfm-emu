@@ -61,6 +61,9 @@ void drive_write_disk(DRIVE_PARAMS *drive_params)
 {
    // Loop variable
    int cyl, head;
+   // Heads to write in each pass over the cylinders, normally all in one pass
+   int pass_heads = drive_params->num_head;
+   int num_pass, pass_cyl, first_head;
    int track_size, cyl_size;
    // Buffer for the drive data
    uint8_t *data;
@@ -70,8 +73,28 @@ void drive_write_disk(DRIVE_PARAMS *drive_params)
    cyl_size = track_size * drive_params->emu_file_info->num_head;
    data = msg_malloc(cyl_size,"Write data buffer");
 
-   generate_pwm_table(drive_params, 0);
-   for (cyl = 0; cyl < drive_params->num_cyl; cyl++) {
+   if (drive_params->heads_per_pass > 0 &&
+         drive_params->heads_per_pass < pass_heads) {
+      pass_heads = drive_params->heads_per_pass;
+   }
+   num_pass = pass_heads > 0 ?
+         (drive_params->num_head + pass_heads - 1) / pass_heads : 0;
+
+   for (pass_cyl = 0; pass_cyl < num_pass * drive_params->num_cyl; pass_cyl++) {
+      cyl = pass_cyl % drive_params->num_cyl;
+      first_head = pass_cyl / drive_params->num_cyl * pass_heads;
+      if (cyl == 0) {
+         generate_pwm_table(drive_params, 0);
+         if (num_pass > 1) {
+            msg(MSG_INFO, "Writing from head %d\n", first_head);
+         }
+         if (first_head != 0) {
+            // Return with the new head selected and check track 0 instead of
+            // counting steps. A wrong position would overwrite other tracks.
+            drive_set_head(first_head);
+            drive_seek_track0();
+         }
+      }
       if (cyl >= drive_params->write_precomp_cyl) {
          generate_pwm_table(drive_params, 1);
       }
@@ -106,7 +129,8 @@ void drive_write_disk(DRIVE_PARAMS *drive_params)
       }
 
       pru_write_mem(MEM_DDR, data, cyl_size, 0);
-      for (head = 0; head < drive_params->num_head; head++) {
+      for (head = first_head; head < first_head + pass_heads &&
+            head < drive_params->num_head; head++) {
          drive_set_head(head);
          // CMD_WRITE_TRACK doesn't check seek complete. Some drives, such as
          // the DMA Micro-Magnum 5/5, reposition after a head change and must

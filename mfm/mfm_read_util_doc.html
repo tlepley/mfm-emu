@@ -78,6 +78,22 @@ writing the extracted data file. This is useful for media where one
 transition file contains multiple independently numbered head groups.
 Files captured with --head_map already contain the logical heads. Don't
 repeat the option when processing them with mfm_util.</p>
+<p style="margin-bottom: 0in">--header_heads -o #[,#...]</p>
+<p style="margin-left: 0.5in; margin-bottom: 0in">Head ID found in the
+sector headers of each head, starting with head 0. Use it to read all the
+heads of a drive in one file when the IDs aren't the head numbers. For the
+DMA Micro-Magnum 5/5, where the cartridge (heads 0 and 1) and the
+fixed disk (heads 2 and 3) are both numbered 0 and 1, use
+--header_heads 0,1,0,1. MFMX files keep the IDs from the headers. Can't be
+used with --head_map. To extract only the fixed disk from such a file with
+mfm_util use --heads 2 --head_map 2:0,3:1.</p>
+<p style="margin-bottom: 0in">--heads_per_pass -p #</p>
+<p style="margin-left: 0.5in; margin-bottom: 0in">Read this number of
+heads on all the cylinders, then the next heads. By default all the heads
+of a cylinder are read before the next cylinder. For the DMA Micro-Magnum
+5/5 use --heads_per_pass 2 to read the cartridge then the fixed disk, so
+the drive has to reposition between them only once. Transition and MFMX
+files keep the tracks in this order.</p>
 <p style="margin-bottom: 0in">--header_crc  -g #h,#h,#h[,#h]</p>
 <p style="margin-left: 0.5in; margin-bottom: 0in">The CRC/ECC
 parameters for the sector header. Initial value, polynomial,

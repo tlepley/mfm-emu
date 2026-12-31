@@ -39,6 +39,12 @@ select for reading. Drives are number 1 to 4.
 <p style="margin-bottom: 0in">--emulation_file -m filename</p>
 <p style="margin-left: 0.5in; margin-bottom: 0in">File to write to
 disk drive.</p>
+<p style="margin-bottom: 0in">--heads_per_pass -k #</p>
+<p style="margin-left: 0.5in; margin-bottom: 0in">Write this number of
+heads on all the cylinders, then return to track 0 and write the next
+heads. By default all the heads of a cylinder are written before the next
+cylinder. For the DMA Micro-Magnum 5/5 use --heads_per_pass 2 to write the
+cartridge then the fixed disk.</p>
 <p style="margin-bottom: 0in">--quiet  -q #h</p>
 <p style="margin-left: 0.5in; margin-bottom: 0in">Bit mask to select
 which messages don't print. 0 is print all messages. Default is 1 (no
